@@ -4,6 +4,7 @@ import {
   DynamoDBDocumentClient,
   QueryCommand,
   QueryCommandInput,
+  GetCommand,
 } from "@aws-sdk/lib-dynamodb";
 
 const ddbDocClient = createDocumentClient();
@@ -26,14 +27,18 @@ export const handler: Handler = async (event, context) => {
         statusCode: 500,
         headers: {
           "content-type": "application/json",
- },
+        },
         body: JSON.stringify({ message: "Missing movie Id parameter" }),
- };
- }
+      };
+    }
+
     const movieId = parseInt(queryParams?.movieId);
+    const includeMovie = queryParams?.movie === "true";
+
     let commandInput: QueryCommandInput = {
       TableName: process.env.CAST_TABLE_NAME,
- };
+    };
+
     if ("roleName" in queryParams) {
       commandInput = {
         ...commandInput,
@@ -42,18 +47,18 @@ export const handler: Handler = async (event, context) => {
         ExpressionAttributeValues: {
           ":m": movieId,
           ":r": queryParams.roleName,
- },
- };
- } else if ("actorName" in queryParams) {
+        },
+      };
+    } else if ("actorName" in queryParams) {
       commandInput = {
         ...commandInput,
         KeyConditionExpression: "movieId = :m and begins_with(actorName, :a) ",
         ExpressionAttributeValues: {
           ":m": movieId,
           ":a": queryParams.actorName,
- },
- };
- } else {
+        },
+      };
+    } else {
       commandInput = {
         ...commandInput,
         KeyConditionExpression: "movieId = :m",
@@ -65,10 +70,29 @@ export const handler: Handler = async (event, context) => {
 
     const commandOutput = await ddbDocClient.send(
       new QueryCommand(commandInput)
- );
-    let response : MovieCastResponse= {
-        cast: (commandOutput.Items as MovieCast[]),
+    );
+
+    let response: any = {
+      cast: commandOutput.Items,
     };
+
+    if (includeMovie) {
+      const movieOutput = await ddbDocClient.send(
+        new GetCommand({
+          TableName: process.env.MOVIES_TABLE_NAME,
+          Key: { id: movieId },
+        })
+      );
+
+      if (movieOutput.Item) {
+        response.movie = {
+          title: movieOutput.Item.title,
+          genre_ids: movieOutput.Item.genre_ids,
+          overview: movieOutput.Item.overview,
+        };
+      }
+    }
+
     return {
       statusCode: 200,
       headers: {

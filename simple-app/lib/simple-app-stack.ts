@@ -108,10 +108,14 @@ export class SimpleAppStack extends cdk.Stack {
         memorySize: 128,
         environment: {
           CAST_TABLE_NAME: movieCastsTable.tableName,
+          MOVIES_TABLE_NAME: moviesTable.tableName,  
           REGION: "eu-west-1",
         },
       }
     );
+    
+    movieCastsTable.grantReadData(getMovieCastMembersFn);
+    moviesTable.grantReadData(getMovieCastMembersFn);  
 
     const getMovieCastMembersURL = getMovieCastMembersFn.addFunctionUrl({
       authType: lambda.FunctionUrlAuthType.NONE,
